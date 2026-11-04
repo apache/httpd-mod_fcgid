@@ -615,23 +615,54 @@ static const char *missing_file_msg(apr_pool_t *p, const char *filetype, const c
                         filetype, filename, rv, errbuf);
 }
 
+/* Get the program path of a command set by FcgidWrapper,
+ * FcgidAuthenticator, FcgidAuthorizer or FcgidAccessChecker.  The command
+ * is a program followed by its options, so the program is its first word,
+ * unless that names no file and the whole command names a regular file:
+ * the program is then the whole command, so that a path containing spaces
+ * or backslashes such as "C:/Program Files/PHP/php-cgi.exe" works as
+ * written (PR 51194).  Such a command line is not split when spawning.
+ */
+static apr_status_t get_command_program(cmd_parms *cmd, const char *command,
+                                        const char **path, apr_finfo_t *finfo)
+{
+    apr_status_t rv;
+    apr_finfo_t whole;
+    char **args;
+
+    apr_tokenize_to_argv(command, &args, cmd->temp_pool);
+    *path = args[0] ? apr_pstrdup(cmd->pool, args[0]) : "";
+    if (**path == '\0')
+        return APR_EINVAL;
+
+    /* Fetch only required file details inode + device */
+    rv = apr_stat(finfo, *path, APR_FINFO_IDENT, cmd->temp_pool);
+    if (rv != APR_SUCCESS && strcmp(*path, command)
+        && apr_stat(&whole, command, APR_FINFO_IDENT | APR_FINFO_TYPE,
+                    cmd->temp_pool) == APR_SUCCESS
+        && whole.filetype == APR_REG) {
+        *finfo = whole;
+        *path = command;
+        rv = APR_SUCCESS;
+    }
+    return rv;
+}
+
 const char *set_authenticator_info(cmd_parms * cmd, void *config,
                                    const char *authenticator)
 {
     apr_status_t rv;
     apr_finfo_t finfo;
     fcgid_dir_conf *dirconfig = (fcgid_dir_conf *) config;
-    char **args;
+    const char *path;
 
     /* Get wrapper path */
-    apr_tokenize_to_argv(authenticator, &args, cmd->temp_pool);
+    rv = get_command_program(cmd, authenticator, &path, &finfo);
 
-    if (*args == NULL || **args == '\0')
+    if (*path == '\0')
         return "Invalid authenticator config";
 
-    /* Fetch only required file details inode + device */
-    if ((rv = apr_stat(&finfo, args[0], APR_FINFO_IDENT,
-                       cmd->temp_pool)) != APR_SUCCESS) {
+    if (rv != APR_SUCCESS) {
         return missing_file_msg(cmd->pool, "Authenticator", authenticator, rv);
     }
 
@@ -639,7 +670,7 @@ const char *set_authenticator_info(cmd_parms * cmd, void *config,
     dirconfig->authenticator_info =
         apr_pcalloc(cmd->server->process->pconf,
                     sizeof(*dirconfig->authenticator_info));
-    dirconfig->authenticator_info->cgipath = apr_pstrdup(cmd->pool, args[0]);
+    dirconfig->authenticator_info->cgipath = path;
     dirconfig->authenticator_info->cmdline = authenticator;
     dirconfig->authenticator_info->inode = finfo.inode;
     dirconfig->authenticator_info->deviceid = finfo.device;
@@ -675,17 +706,15 @@ const char *set_authorizer_info(cmd_parms * cmd, void *config,
     apr_status_t rv;
     apr_finfo_t finfo;
     fcgid_dir_conf *dirconfig = (fcgid_dir_conf *) config;
-    char **args;
+    const char *path;
 
     /* Get wrapper path */
-    apr_tokenize_to_argv(authorizer, &args, cmd->temp_pool);
+    rv = get_command_program(cmd, authorizer, &path, &finfo);
 
-    if (*args == NULL || **args == '\0')
+    if (*path == '\0')
         return "Invalid authorizer config";
 
-    /* Fetch only required file details inode + device */
-    if ((rv = apr_stat(&finfo, args[0], APR_FINFO_IDENT,
-                       cmd->temp_pool)) != APR_SUCCESS) {
+    if (rv != APR_SUCCESS) {
         return missing_file_msg(cmd->pool, "Authorizer", authorizer, rv);
     }
 
@@ -693,7 +722,7 @@ const char *set_authorizer_info(cmd_parms * cmd, void *config,
     dirconfig->authorizer_info =
         apr_pcalloc(cmd->server->process->pconf,
                     sizeof(*dirconfig->authorizer_info));
-    dirconfig->authorizer_info->cgipath = apr_pstrdup(cmd->pool, args[0]);
+    dirconfig->authorizer_info->cgipath = path;
     dirconfig->authorizer_info->cmdline = authorizer;
     dirconfig->authorizer_info->inode = finfo.inode;
     dirconfig->authorizer_info->deviceid = finfo.device;
@@ -729,17 +758,15 @@ const char *set_access_info(cmd_parms * cmd, void *config,
     apr_status_t rv;
     apr_finfo_t finfo;
     fcgid_dir_conf *dirconfig = (fcgid_dir_conf *) config;
-    char **args;
+    const char *path;
 
     /* Get wrapper path */
-    apr_tokenize_to_argv(access, &args, cmd->temp_pool);
+    rv = get_command_program(cmd, access, &path, &finfo);
 
-    if (*args == NULL || **args == '\0')
+    if (*path == '\0')
         return "Invalid access config";
 
-    /* Fetch only required file details inode + device */
-    if ((rv = apr_stat(&finfo, args[0], APR_FINFO_IDENT,
-                       cmd->temp_pool)) != APR_SUCCESS) {
+    if (rv != APR_SUCCESS) {
         return missing_file_msg(cmd->pool, "Access checker", access, rv);
     }
 
@@ -747,7 +774,7 @@ const char *set_access_info(cmd_parms * cmd, void *config,
     dirconfig->access_info =
         apr_pcalloc(cmd->server->process->pconf,
                     sizeof(*dirconfig->access_info));
-    dirconfig->access_info->cgipath = apr_pstrdup(cmd->pool, args[0]);
+    dirconfig->access_info->cgipath = path;
     dirconfig->access_info->cmdline = access;
     dirconfig->access_info->inode = finfo.inode;
     dirconfig->access_info->deviceid = finfo.device;
@@ -851,7 +878,6 @@ const char *set_wrapper_config(cmd_parms * cmd, void *dirconfig,
     apr_finfo_t finfo;
     fcgid_cmd_conf *wrapper = NULL;
     fcgid_dir_conf *config = (fcgid_dir_conf *) dirconfig;
-    char **args;
 
     /* Sanity checks */
 
@@ -870,15 +896,12 @@ const char *set_wrapper_config(cmd_parms * cmd, void *dirconfig,
         return "Invalid wrapper file extension";
 
     /* Get wrapper path */
-    apr_tokenize_to_argv(wrapper_cmdline, &args, cmd->temp_pool);
-    path = apr_pstrdup(cmd->pool, args[0]);
+    rv = get_command_program(cmd, wrapper_cmdline, &path, &finfo);
 
-    if (path == NULL || *path == '\0')
+    if (*path == '\0')
         return "Invalid wrapper config";
 
-    /* Fetch only required file details inode + device */
-    if ((rv = apr_stat(&finfo, path, APR_FINFO_IDENT,
-                       cmd->temp_pool)) != APR_SUCCESS) {
+    if (rv != APR_SUCCESS) {
         return missing_file_msg(cmd->pool, "Wrapper", path, rv);
     }
 

@@ -1,6 +1,11 @@
                                                          -*- coding: utf-8 -*-
 Changes with mod_fcgid 2.3.10
 
+  *) Fix program paths containing spaces or backslashes, in FcgidWrapper,
+     the AAA directives and applications run without a wrapper.  This
+     also restores "C:\\PHP\\php-cgi.exe", broken in 2.3.8.
+     PR 51194, 52436, 52795.  [Jamal Tantaoui]
+
   *) Send Content-Length to backend for chunked request bodies.  PR 53332.
      [Dominic Benson, Joe Orton]
 
