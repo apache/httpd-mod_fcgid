@@ -32,6 +32,9 @@ Win32 Build Instructions
 
 1. Win32 build based on Visual Studio
 
+This project (mod_fcgid.dsp/.dsw/.mak) targets Win32 (x86) only; for an
+x64 build use the cmake build in section 2 below instead.
+
 The windows packages prior to 2.2.7 (or 2.0.62) left out the file
 include\mod_log_config.h, just copy these from the source tree
 or you can export them from subversion, just change to your
@@ -101,6 +104,10 @@ Note: This support is experimental and may not build mod_fcgid in a
 
 Install httpd and APR to a common prefix, and point CMAKE_INSTALL_PREFIX
 to that prefix when configuring mod_fcgid.
+
+This also builds x64, as long as you use APR/httpd built for x64 and run
+cmake from an x64 Visual Studio command prompt (e.g. "x64 Native Tools
+Command Prompt").
 
 Example using the "NMake Makefiles" generator from a Visual Studio command
 prompt:
