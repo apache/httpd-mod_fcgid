@@ -337,6 +337,12 @@ procmgr_child_init(server_rec * main_server, apr_pool_t * configpool)
         exit(1);
     }
 
+    /* These are the process manager's own ends of the pipes; the child
+     * never uses them, and leaving them open stops it from noticing when
+     * the process manager exits (graceful restart). */
+    apr_file_close(g_pm_read_pipe);
+    apr_file_close(g_pm_write_pipe);
+
     return APR_SUCCESS;
 }
 
