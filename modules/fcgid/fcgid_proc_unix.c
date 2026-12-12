@@ -207,8 +207,17 @@ apr_status_t proc_spawn_process(const char *cmdline, fcgid_proc_info *procinfo,
     int len;
     const char **wargv;
 
-    /* Build wrapper args */
-    apr_tokenize_to_argv(cmdline, (char ***)&wargv, procnode->proc_pool);
+    /* Build wrapper args; a command line made of the program path alone is
+     * not split, as the path may contain spaces (PR 51194)
+     */
+    if (!strcmp(cmdline, procinfo->cgipath)) {
+        wargv = apr_palloc(procnode->proc_pool, 2 * sizeof(*wargv));
+        wargv[0] = cmdline;
+        wargv[1] = NULL;
+    }
+    else {
+        apr_tokenize_to_argv(cmdline, (char ***)&wargv, procnode->proc_pool);
+    }
 
     /*
        Create UNIX domain socket before spawn

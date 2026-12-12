@@ -1177,6 +1177,12 @@
       is not used, the file pointed to by the request URL will be used instead.
       Options for the command can be included using quotation marks surrounding
       the command and options.</p>
+      <p>A program path containing spaces or backslashes can be given as is
+      when the command has no options, as in
+      <code>FcgidWrapper "C:/Program Files/PHP/php-cgi.exe" .php</code>
+      (2.3.10 and later).  When the command has options, quote the program
+      path within the argument, as in
+      <code>FcgidWrapper "\"C:/Program Files/PHP/php-cgi.exe\" -c C:/php" .php</code>.</p>
       <p>The optional <code>suffix</code> argument restricts the use of this FCGI
       server to all URLs with the given exact path suffix. A suffix needs to start
       with '<code>.</code>'.</p>
