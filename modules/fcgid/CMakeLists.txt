@@ -15,9 +15,9 @@
 #
 # Read the section on cmake builds in README-FCGID.
 
-PROJECT(mod_fcgid C)
+CMAKE_MINIMUM_REQUIRED(VERSION 3.10)
 
-CMAKE_MINIMUM_REQUIRED(VERSION 2.8)
+PROJECT(mod_fcgid C)
 
 IF(NOT EXISTS ${CMAKE_INSTALL_PREFIX}/lib/libhttpd.lib)
   MESSAGE(FATAL_ERROR "libhttpd.lib was not found in prefix ${CMAKE_INSTALL_PREFIX}")
