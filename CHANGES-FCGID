@@ -1,6 +1,10 @@
                                                          -*- coding: utf-8 -*-
 Changes with mod_fcgid 2.3.10
 
+  *) cmake: Raise the minimum CMake version so the Windows build
+     configures on current CMake without a policy workaround.
+     [Arturo Bernal]
+
   *) Send Content-Length to backend for chunked request bodies.  PR 53332.
      [Dominic Benson, Joe Orton]
 
