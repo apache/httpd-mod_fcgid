@@ -1,0 +1,56 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apache2-dev apache2 curl
+
+      - name: Configure
+        run: APXS=/usr/bin/apxs2 ./configure.apxs
+
+      - name: Build with -Werror
+        run: make EXTRA_CFLAGS="-Werror"
+
+      - name: Build the test FastCGI responder
+        run: cc -Wall -Wextra -Werror -o test/fcgi_responder test/fcgi_responder.c
+
+      - name: Install the module and the test responder
+        run: |
+          sudo cp modules/fcgid/.libs/mod_fcgid.so /usr/lib/apache2/modules/
+          sudo install -D test/fcgi_responder /var/www/fcgid-test/responder
+          sudo cp test/fcgid-test.conf /etc/apache2/conf-available/
+          sudo a2enconf fcgid-test
+          sudo apachectl configtest
+
+      # httpd may already be running, so restart to load the module.
+      - name: Start httpd
+        run: sudo service apache2 restart
+
+      # The second request reuses the process spawned for the first one.
+      - name: Request through mod_fcgid
+        run: |
+          printf 'hello-from-fcgid-ci\nQUERY_STRING=ci=1\nstdin=ping\n' > expected
+          for i in 1 2; do
+            curl -sS --fail --data ping 'http://localhost/fcgid-test/responder?ci=1' > actual
+            diff -u expected actual
+          done
+
+      - name: Stop httpd
+        run: sudo service apache2 stop
+
+      - name: Show the httpd error log
+        if: failure()
+        run: sudo cat /var/log/apache2/error.log
